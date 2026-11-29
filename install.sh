@@ -5,7 +5,6 @@ set -Eeuo pipefail
 DOTFILES_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 TARGET_DIR="$HOME"
 
-# Packages currently maintained in this repository
 PACKAGES=(
     zsh
     git
@@ -13,11 +12,9 @@ PACKAGES=(
     scripts
 )
 
-# Options
 DRY_RUN=false
 DELETE=false
 
-# Colors
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 RED='\033[0;31m'
@@ -43,10 +40,10 @@ Usage:
   ./install.sh [options] [packages...]
 
 Options:
-  -n, --dry-run    Preview changes without applying them
+  -n, --dry-run    Preview changes
   -D, --delete     Remove deployed symlinks
   -l, --list       List available packages
-  -h, --help       Show this help
+  -h, --help       Show help
 
 Examples:
   ./install.sh
@@ -57,27 +54,122 @@ Examples:
 EOF
 }
 
-check_dependencies() {
-    if ! command -v stow >/dev/null 2>&1; then
-        error "GNU Stow is not installed."
+install_dependencies() {
+    local missing=()
 
-        echo "Install it using:"
-        echo "  Arch: sudo pacman -S stow"
-        echo "  Debian/Ubuntu: sudo apt install stow"
+    command -v git >/dev/null 2>&1 || missing+=(git)
+    command -v stow >/dev/null 2>&1 || missing+=(stow)
 
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        info "Git and GNU Stow are already installed."
+        return
+    fi
+
+    warn "Missing dependencies: ${missing[*]}"
+
+    if [[ "$DRY_RUN" == true ]]; then
+        warn "Dry-run: skipping dependency installation."
+        return
+    fi
+
+    local manager=""
+    local packages=()
+
+    if command -v pacman >/dev/null 2>&1; then
+        manager="pacman"
+        packages=(git stow)
+
+    elif command -v apt-get >/dev/null 2>&1; then
+        manager="apt"
+        packages=(git stow)
+
+    elif command -v dnf >/dev/null 2>&1; then
+        manager="dnf"
+        packages=(git stow)
+
+    elif command -v zypper >/dev/null 2>&1; then
+        manager="zypper"
+        packages=(git stow)
+
+    elif command -v apk >/dev/null 2>&1; then
+        manager="apk"
+        packages=(git stow)
+
+    elif command -v brew >/dev/null 2>&1; then
+        manager="brew"
+        packages=(git stow)
+
+    else
+        error "Unsupported package manager."
         exit 1
+    fi
+
+    info "Installing dependencies using $manager..."
+
+    local -a install_cmd=()
+
+    case "$manager" in
+        pacman)
+            install_cmd=(pacman -S --needed --noconfirm "${packages[@]}")
+            ;;
+        apt)
+            install_cmd=(apt-get update)
+            ;;
+        dnf)
+            install_cmd=(dnf install -y "${packages[@]}")
+            ;;
+        zypper)
+            install_cmd=(zypper --non-interactive install "${packages[@]}")
+            ;;
+        apk)
+            install_cmd=(apk add "${packages[@]}")
+            ;;
+        brew)
+            install_cmd=(brew install "${packages[@]}")
+            ;;
+    esac
+
+    if [[ "$manager" == "apt" ]]; then
+        run_privileged "${install_cmd[@]}"
+        run_privileged apt-get install -y "${packages[@]}"
+    elif [[ "$manager" == "brew" ]]; then
+        "${install_cmd[@]}"
+    else
+        run_privileged "${install_cmd[@]}"
+    fi
+
+    command -v git >/dev/null 2>&1 || {
+        error "Git installation failed."
+        exit 1
+    }
+
+    command -v stow >/dev/null 2>&1 || {
+        error "GNU Stow installation failed."
+        exit 1
+    }
+
+    info "Dependencies installed successfully."
+}
+
+run_privileged() {
+    if [[ "$EUID" -eq 0 ]]; then
+        "$@"
+    elif command -v sudo >/dev/null 2>&1; then
+        sudo "$@"
+    else
+        error "Root privileges or sudo are required."
+        return 1
     fi
 }
 
 list_packages() {
-    echo "Available packages:"
-    echo
+    info "Available packages:"
 
     for package in "${PACKAGES[@]}"; do
         if [[ -d "$DOTFILES_DIR/$package" ]]; then
             echo "  ✓ $package"
         else
-            echo "  ✗ $package (directory missing)"
+            echo "  ✗ $package (missing)"
         fi
     done
 }
@@ -85,7 +177,13 @@ list_packages() {
 manage_package() {
     local package="$1"
 
-    if [[ ! " ${PACKAGES[*]} " =~ " ${package} " ]]; then
+    local found=false
+
+    for available in "${PACKAGES[@]}"; do
+        [[ "$available" == "$package" ]] && found=true
+    done
+
+    if [[ "$found" == false ]]; then
         error "Unknown package: $package"
         return 1
     fi
@@ -93,12 +191,6 @@ manage_package() {
     if [[ ! -d "$DOTFILES_DIR/$package" ]]; then
         error "Package directory not found: $package"
         return 1
-    fi
-
-    if [[ "$DELETE" == true ]]; then
-        info "Removing $package..."
-    else
-        info "Installing $package..."
     fi
 
     local -a stow_args=(
@@ -112,18 +204,18 @@ manage_package() {
     fi
 
     if [[ "$DELETE" == true ]]; then
+        info "Removing $package..."
         stow_args+=(--delete)
+    else
+        info "Installing $package..."
     fi
 
-    if stow "${stow_args[@]}" "$package"; then
-        if [[ "$DELETE" == true ]]; then
-            info "$package removed successfully."
-        else
-            info "$package installed successfully."
-        fi
+    stow "${stow_args[@]}" "$package"
+
+    if [[ "$DELETE" == true ]]; then
+        info "$package removed."
     else
-        error "Failed to manage package: $package"
-        return 1
+        info "$package installed."
     fi
 }
 
@@ -135,58 +227,49 @@ main() {
             -n|--dry-run)
                 DRY_RUN=true
                 ;;
-
             -D|--delete)
                 DELETE=true
                 ;;
-
             -l|--list)
                 list_packages
                 exit 0
                 ;;
-
             -h|--help)
                 usage
                 exit 0
                 ;;
-
             -*)
                 error "Unknown option: $1"
                 usage
                 exit 1
                 ;;
-
             *)
                 selected_packages+=("$1")
                 ;;
         esac
-
         shift
     done
-
-    check_dependencies
 
     if [[ ${#selected_packages[@]} -eq 0 ]]; then
         selected_packages=("${PACKAGES[@]}")
     fi
 
-    info "Dotfiles directory: $DOTFILES_DIR"
-    info "Target directory: $TARGET_DIR"
+    info "Dotfiles: $DOTFILES_DIR"
+    info "Target: $TARGET_DIR"
 
-    [[ "$DRY_RUN" == true ]] && warn "Running in dry-run mode."
-    [[ "$DELETE" == true ]] && warn "Removing configurations."
-
-    echo
+    install_dependencies
 
     local failed=0
 
     for package in "${selected_packages[@]}"; do
+        echo
+
         if ! manage_package "$package"; then
             ((failed += 1))
         fi
-        echo
     done
 
+    echo
     echo "=========================================="
 
     if (( failed > 0 )); then
@@ -194,13 +277,7 @@ main() {
         exit 1
     fi
 
-    if [[ "$DRY_RUN" == true ]]; then
-        info "Dry-run completed. No changes were made."
-    elif [[ "$DELETE" == true ]]; then
-        info "Uninstallation completed."
-    else
-        info "Installation completed successfully!"
-    fi
+    info "Dotfiles installation completed!"
 }
 
 main "$@"

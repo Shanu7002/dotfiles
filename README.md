@@ -85,21 +85,9 @@ Neovim configuration, including editor options, plugins, keymaps, and language t
 
 Terminal session management, keybindings, status bar, and general preferences.
 
-### Starship
-
-Custom shell prompt configuration shared across supported shells.
-
 ### Scripts
 
 Personal CLI utilities and automation scripts.
-
-### VS Code
-
-Editor preferences, settings, and keybindings.
-
-## GNU Stow
-
-Each directory is an independent Stow package.
 
 Install:
 
@@ -132,19 +120,3 @@ stow -n -v zsh
 Machine-specific files should remain outside version control.
 
 Use the `local/` directory inside relevant packages for personal overrides.
-
-## Security
-
-Never commit:
-
-- SSH private keys
-- API tokens
-- Passwords
-- Credentials
-- Machine-specific secrets
-
-Keep sensitive configuration outside this repository.
-
-## License
-
-Personal configuration repository. Use and adapt as needed.
