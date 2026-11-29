@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+
+echo "=== Docker ==="
+docker ps
+
+echo
+echo "=== Disk ==="
+df -h /
+
+echo
+echo "=== Memory ==="
+free -h

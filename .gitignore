@@ -1,13 +1,26 @@
-# Machine-specific configuration
-local/*
-!local/.gitkeep
+**/local/
+**/*.local
+**/*.local.*
 
-# Secrets
 .env
 .env.*
 *.secret
 *.secrets
+secrets/
+**/secrets/
 
-# Generated files
+**/id_rsa
+**/id_ed25519
+**/*.pem
+**/*.key
+
 *.zwc
-.DS_Store
+
+*.swp
+*.swo
+*~
+
+*.log
+.cache/
+tmp/
+temp/

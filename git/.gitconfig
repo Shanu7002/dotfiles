@@ -1,0 +1,19 @@
+[user]
+    name = Shanu7002
+    email = eduardoaum2007@gmail.com
+
+[init]
+    defaultBranch = master
+
+[pull]
+    rebase = false
+
+[core]
+    excludesfile = ~/.gitignore_global
+
+[alias]
+    st = status
+    co = checkout
+    br = branch
+    lg = log --oneline --graph --decorate --all
+    last = log -1 HEAD
