@@ -1,6 +1,6 @@
-**/local/
 **/*.local
 **/*.local.*
+!/scripts/.local/
 
 .env
 .env.*

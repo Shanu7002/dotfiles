@@ -10,6 +10,7 @@ PACKAGES=(
     git
     tmux
     scripts
+    ssh
 )
 
 DRY_RUN=false
