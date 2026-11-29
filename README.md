@@ -19,21 +19,21 @@ Personal Zsh configuration for managing shell environments across workstations, 
 
 Clone the repository:
 
-\`\`\`bash
+```bash
 git clone git@github.com:Shanu7002/dotfiles.git ~/zsh
-\`\`\`
+```
 
 Set the actual `~/.zshrc`:
 
-\`\`\`bash
+```bash
 echo 'source "$HOME/zsh/.zshrc"' > ~/.zshrc
-\`\`\`
+```
 
 Select an environment in `~/.zshenv`:
 
-\`\`\`bash
+```bash
 export ZSH_PROFILE="workstation"
-\`\`\`
+```
 
 ### Available profiles
 
@@ -43,9 +43,9 @@ export ZSH_PROFILE="workstation"
 
 Reload:
 
-\`\`\`bash
+```bash
 source ~/.zshrc
-\`\`\`
+```
 
 ## Language Modules
 
