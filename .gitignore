@@ -1,0 +1,13 @@
+# Machine-specific configuration
+local/*
+!local/.gitkeep
+
+# Secrets
+.env
+.env.*
+*.secret
+*.secrets
+
+# Generated files
+*.zwc
+.DS_Store
