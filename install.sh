@@ -4,6 +4,7 @@ set -Eeuo pipefail
 
 DOTFILES_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 TARGET_DIR="$HOME"
+BACKUP_DIR="$HOME/.dotfiles_backup/$(date +%Y%m%d_%H%M%S)"
 
 PACKAGES=(
     zsh
@@ -21,17 +22,9 @@ YELLOW='\033[1;33m'
 RED='\033[0;31m'
 RESET='\033[0m'
 
-info() {
-    echo -e "${GREEN}[INFO]${RESET} $*"
-}
-
-warn() {
-    echo -e "${YELLOW}[WARN]${RESET} $*"
-}
-
-error() {
-    echo -e "${RED}[ERROR]${RESET} $*" >&2
-}
+info()  { echo -e "${GREEN}[INFO]${RESET} $*"; }
+warn()  { echo -e "${YELLOW}[WARN]${RESET} $*"; }
+error() { echo -e "${RED}[ERROR]${RESET} $*" >&2; }
 
 usage() {
     cat <<EOF
@@ -45,111 +38,7 @@ Options:
   -D, --delete     Remove deployed symlinks
   -l, --list       List available packages
   -h, --help       Show help
-
-Examples:
-  ./install.sh
-  ./install.sh zsh
-  ./install.sh zsh git tmux
-  ./install.sh --dry-run
-  ./install.sh --delete zsh
 EOF
-}
-
-install_dependencies() {
-    local missing=()
-
-    command -v git >/dev/null 2>&1 || missing+=(git)
-    command -v stow >/dev/null 2>&1 || missing+=(stow)
-
-    if [[ ${#missing[@]} -eq 0 ]]; then
-        info "Git and GNU Stow are already installed."
-        return
-    fi
-
-    warn "Missing dependencies: ${missing[*]}"
-
-    if [[ "$DRY_RUN" == true ]]; then
-        warn "Dry-run: skipping dependency installation."
-        return
-    fi
-
-    local manager=""
-    local packages=()
-
-    if command -v pacman >/dev/null 2>&1; then
-        manager="pacman"
-        packages=(git stow)
-
-    elif command -v apt-get >/dev/null 2>&1; then
-        manager="apt"
-        packages=(git stow)
-
-    elif command -v dnf >/dev/null 2>&1; then
-        manager="dnf"
-        packages=(git stow)
-
-    elif command -v zypper >/dev/null 2>&1; then
-        manager="zypper"
-        packages=(git stow)
-
-    elif command -v apk >/dev/null 2>&1; then
-        manager="apk"
-        packages=(git stow)
-
-    elif command -v brew >/dev/null 2>&1; then
-        manager="brew"
-        packages=(git stow)
-
-    else
-        error "Unsupported package manager."
-        exit 1
-    fi
-
-    info "Installing dependencies using $manager..."
-
-    local -a install_cmd=()
-
-    case "$manager" in
-        pacman)
-            install_cmd=(pacman -S --needed --noconfirm "${packages[@]}")
-            ;;
-        apt)
-            install_cmd=(apt-get update)
-            ;;
-        dnf)
-            install_cmd=(dnf install -y "${packages[@]}")
-            ;;
-        zypper)
-            install_cmd=(zypper --non-interactive install "${packages[@]}")
-            ;;
-        apk)
-            install_cmd=(apk add "${packages[@]}")
-            ;;
-        brew)
-            install_cmd=(brew install "${packages[@]}")
-            ;;
-    esac
-
-    if [[ "$manager" == "apt" ]]; then
-        run_privileged "${install_cmd[@]}"
-        run_privileged apt-get install -y "${packages[@]}"
-    elif [[ "$manager" == "brew" ]]; then
-        "${install_cmd[@]}"
-    else
-        run_privileged "${install_cmd[@]}"
-    fi
-
-    command -v git >/dev/null 2>&1 || {
-        error "Git installation failed."
-        exit 1
-    }
-
-    command -v stow >/dev/null 2>&1 || {
-        error "GNU Stow installation failed."
-        exit 1
-    }
-
-    info "Dependencies installed successfully."
 }
 
 run_privileged() {
@@ -163,9 +52,109 @@ run_privileged() {
     fi
 }
 
+install_dependencies() {
+    local base_tools=(git stow zsh curl jq)
+    local missing=()
+
+    for tool in "${base_tools[@]}"; do
+        command -v "$tool" >/dev/null 2>&1 || missing+=("$tool")
+    done
+
+    if [[ ${#missing[@]} -eq 0 ]]; then
+        info "Base dependencies (${base_tools[*]}) already installed."
+        return
+    fi
+
+    warn "Missing dependencies: ${missing[*]}"
+    if [[ "$DRY_RUN" == true ]]; then
+        warn "Dry-run: skipping dependency installation."
+        return
+    fi
+
+    if command -v apt-get >/dev/null 2>&1; then
+        run_privileged apt-get update
+        run_privileged apt-get install -y "${missing[@]}"
+    elif command -v pacman >/dev/null 2>&1; then
+        run_privileged pacman -S --needed --noconfirm "${missing[@]}"
+    elif command -v dnf >/dev/null 2>&1; then
+        run_privileged dnf install -y "${missing[@]}"
+    elif command -v brew >/dev/null 2>&1; then
+        brew install "${missing[@]}"
+    else
+        error "Unsupported package manager."
+        exit 1
+    fi
+}
+
+setup_zsh_framework() {
+    [[ "$DRY_RUN" == true || "$DELETE" == true ]] && return
+
+    local zsh_path
+    zsh_path="$(command -v zsh)"
+    if [[ "${SHELL:-}" != "$zsh_path" ]]; then
+        info "Setting default shell to $zsh_path for $USER..."
+        run_privileged usermod -s "$zsh_path" "$USER" || warn "Could not change default shell automatically."
+    fi
+
+    if [[ ! -d "$TARGET_DIR/.oh-my-zsh" ]]; then
+        info "Installing Oh My Zsh..."
+        RUNZSH=no CHSH=no KEEP_ZSHRC=yes sh -c \
+            "$(curl -fsSL https://raw.githubusercontent.com/ohmyzsh/ohmyzsh/master/tools/install.sh)"
+    fi
+
+    local zsh_custom="${ZSH_CUSTOM:-$TARGET_DIR/.oh-my-zsh/custom}"
+    declare -A repos=(
+        ["$zsh_custom/themes/powerlevel10k"]="https://github.com/romkatv/powerlevel10k.git"
+        ["$zsh_custom/plugins/zsh-autosuggestions"]="https://github.com/zsh-users/zsh-autosuggestions.git"
+        ["$zsh_custom/plugins/zsh-syntax-highlighting"]="https://github.com/zsh-users/zsh-syntax-highlighting.git"
+        ["$zsh_custom/plugins/zsh-completions"]="https://github.com/zsh-users/zsh-completions.git"
+    )
+
+    for dest in "${!repos[@]}"; do
+        if [[ ! -d "$dest" ]]; then
+            info "Cloning $(basename "$dest")..."
+            git clone --depth=1 "${repos[$dest]}" "$dest"
+        fi
+    done
+}
+
+backup_conflicts() {
+    local package="$1"
+    [[ "$DRY_RUN" == true || "$DELETE" == true ]] && return
+
+    local pkg_dir="$DOTFILES_DIR/$package"
+    while IFS= read -r -d '' src_file; do
+        local rel_path="${src_file#"$pkg_dir"/}"
+        local target_file="$TARGET_DIR/$rel_path"
+
+        if [[ -e "$target_file" && ! -L "$target_file" ]]; then
+            mkdir -p "$(dirname "$BACKUP_DIR/$rel_path")"
+            mv "$target_file" "$BACKUP_DIR/$rel_path"
+            warn "Backed up existing $rel_path -> $BACKUP_DIR/$rel_path"
+        fi
+    done < <(find "$pkg_dir" -type f -print0)
+}
+
+post_install_hooks() {
+    local package="$1"
+    [[ "$DRY_RUN" == true || "$DELETE" == true ]] && return
+
+    case "$package" in
+        ssh)
+            chmod 700 "$TARGET_DIR/.ssh"
+            chmod 700 "$TARGET_DIR/.ssh/config.d" 2>/dev/null || true
+            chmod 600 "$TARGET_DIR/.ssh/config" 2>/dev/null || true
+            chmod 600 "$TARGET_DIR/.ssh/config.d/"* 2>/dev/null || true
+            info "Applied strict SSH permissions (700/600)."
+            ;;
+        scripts)
+            chmod +x "$DOTFILES_DIR/scripts/.local/bin/"* 2>/dev/null || true
+            ;;
+    esac
+}
+
 list_packages() {
     info "Available packages:"
-
     for package in "${PACKAGES[@]}"; do
         if [[ -d "$DOTFILES_DIR/$package" ]]; then
             echo "  ✓ $package"
@@ -177,7 +166,6 @@ list_packages() {
 
 manage_package() {
     local package="$1"
-
     local found=false
 
     for available in "${PACKAGES[@]}"; do
@@ -194,29 +182,40 @@ manage_package() {
         return 1
     fi
 
+    mkdir -p "$TARGET_DIR/.config" "$TARGET_DIR/.ssh/config.d" "$TARGET_DIR/.local/bin"
+
+    if [[ "$package" == "zsh" ]]; then
+        setup_zsh_framework
+    fi
+
+    backup_conflicts "$package"
+
     local -a stow_args=(
         "--dir=$DOTFILES_DIR"
         "--target=$TARGET_DIR"
+        "--no-folding"
         "--verbose"
     )
 
-    if [[ "$DRY_RUN" == true ]]; then
-        stow_args+=(--simulate)
-    fi
+    [[ "$DRY_RUN" == true ]] && stow_args+=(--simulate)
+    [[ "$DELETE" == true ]] && stow_args+=(--delete)
 
     if [[ "$DELETE" == true ]]; then
         info "Removing $package..."
-        stow_args+=(--delete)
     else
         info "Installing $package..."
     fi
 
-    stow "${stow_args[@]}" "$package"
-
-    if [[ "$DELETE" == true ]]; then
-        info "$package removed."
+    if stow "${stow_args[@]}" "$package"; then
+        post_install_hooks "$package"
+        if [[ "$DELETE" == true ]]; then
+            info "$package removed."
+        else
+            info "$package installed."
+        fi
     else
-        info "$package installed."
+        error "Failed to stow $package."
+        return 1
     fi
 }
 
@@ -225,35 +224,17 @@ main() {
 
     while [[ $# -gt 0 ]]; do
         case "$1" in
-            -n|--dry-run)
-                DRY_RUN=true
-                ;;
-            -D|--delete)
-                DELETE=true
-                ;;
-            -l|--list)
-                list_packages
-                exit 0
-                ;;
-            -h|--help)
-                usage
-                exit 0
-                ;;
-            -*)
-                error "Unknown option: $1"
-                usage
-                exit 1
-                ;;
-            *)
-                selected_packages+=("$1")
-                ;;
+            -n|--dry-run) DRY_RUN=true ;;
+            -D|--delete)  DELETE=true ;;
+            -l|--list)    list_packages; exit 0 ;;
+            -h|--help)    usage; exit 0 ;;
+            -*)           error "Unknown option: $1"; usage; exit 1 ;;
+            *)            selected_packages+=("$1") ;;
         esac
         shift
     done
 
-    if [[ ${#selected_packages[@]} -eq 0 ]]; then
-        selected_packages=("${PACKAGES[@]}")
-    fi
+    [[ ${#selected_packages[@]} -eq 0 ]] && selected_packages=("${PACKAGES[@]}")
 
     info "Dotfiles: $DOTFILES_DIR"
     info "Target: $TARGET_DIR"
@@ -261,10 +242,8 @@ main() {
     install_dependencies
 
     local failed=0
-
     for package in "${selected_packages[@]}"; do
         echo
-
         if ! manage_package "$package"; then
             ((failed += 1))
         fi
@@ -272,7 +251,6 @@ main() {
 
     echo
     echo "=========================================="
-
     if (( failed > 0 )); then
         error "$failed package(s) failed."
         exit 1
