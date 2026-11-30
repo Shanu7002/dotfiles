@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+
+CYAN='\033[0;36m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BOLD='\033[1m'
+RESET='\033[0m'
+
+section() { echo -e "\n${BOLD}${CYAN}=== $1 ===${RESET}"; }
+cmd()     { printf "  ${GREEN}%-44s${RESET} %s\n" "$1" "$2"; }
+
+echo -e "${BOLD}${YELLOW}HOMELAB & DOTFILES CHEATSHEET${RESET}"
+
+section "SSH ACCESS & SESSION MANAGEMENT"
+cmd "ssh homelab-dell-1" "Connects to the dell1 node (via ~/.ssh/config.d alias)"
+cmd "ssh -O check homelab-dell-1" "Checks whether the ControlMaster tunnel is active"
+cmd "ssh -O exit homelab-dell-1" "Closes the cached SSH socket (forces a fresh login)"
+cmd "ssh-copy-id -i ~/.ssh/id_ed25519.pub <host>" "Authorizes your public SSH key on a node"
+cmd "sync-ssh-nodes" "Syncs Tailscale hosts to ~/.ssh/config.d"
+
+section "DOTFILES & GNU STOW (~/dotfiles)"
+cmd "cd ~/dotfiles && ./install.sh" "Applies symlinks for all packages using --no-folding"
+cmd "cd ~/dotfiles && ./install.sh <package>" "Reapplies a single package (zsh, ssh, scripts, git, tmux)"
+cmd "cd ~/dotfiles && ./install.sh -n" "Dry run (simulates changes without modifying files)"
+cmd "cd ~/dotfiles && ./install.sh -D" "Removes all symlinks created by Stow"
+cmd "ZSH_PROFILE=homelab ./install.sh" "Installs and locks the 'homelab' profile in ~/zsh/local/zshrc.zsh"
+
+section "SERVER ZSH ALIASES (profile: homelab)"
+cmd "dc up -d / dc down / dc logs -f" "Shortcut for Docker Compose"
+cmd "dps / dpa" "Lists running containers / all containers"
+cmd "k / kgp / kgs / kgn" "kubectl shortcuts (pods, services, nodes)"
+cmd "reload" "Reloads ~/.zshrc in the current session"
+
+section "NEW NODE PROVISIONING (CLUSTER EXPANSION)"
+cmd "curl -fsSL https://raw.githubusercontent.com/Shanu7002/dotfiles/master/scripts/.local/bin/init-worker-node.sh | sudo NODE_HOSTNAME=homelab-dell-2 bash" "Full bootstrap (Docker, Tailscale, UFW, Zsh, Stow)"
+echo
