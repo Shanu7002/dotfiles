@@ -47,13 +47,19 @@ chmod +x install.sh
 Install everything:
 
 ```bash
-./install.sh
+ZSH_PROFILE=homelab ./install.sh
 ```
 
 Install individual packages:
 
 ```bash
 ./install.sh zsh git tmux
+```
+
+Full command:
+
+```bash
+git clone https://github.com/Shanu7002/dotfiles.git ~/dotfiles && cd ~/dotfiles && ZSH_PROFILE=homelab ./install.sh
 ```
 
 ## Packages
