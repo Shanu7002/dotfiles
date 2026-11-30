@@ -86,6 +86,22 @@ install_dependencies() {
     fi
 }
 
+normalize_repo_layout() {
+    for dir in core environments languages tests; do
+        if [[ -d "$DOTFILES_DIR/zsh/$dir" ]]; then
+            mkdir -p "$DOTFILES_DIR/zsh/zsh"
+            mv "$DOTFILES_DIR/zsh/$dir" "$DOTFILES_DIR/zsh/zsh/"
+        fi
+    done
+
+    for item in config config.d; do
+        if [[ -e "$DOTFILES_DIR/ssh/$item" ]]; then
+            mkdir -p "$DOTFILES_DIR/ssh/.ssh"
+            mv "$DOTFILES_DIR/ssh/$item" "$DOTFILES_DIR/ssh/.ssh/"
+        fi
+    done
+}
+
 setup_zsh_framework() {
     [[ "$DRY_RUN" == true || "$DELETE" == true ]] && return
 
@@ -240,6 +256,7 @@ main() {
     info "Target: $TARGET_DIR"
 
     install_dependencies
+    normalize_repo_layout
 
     local failed=0
     for package in "${selected_packages[@]}"; do
