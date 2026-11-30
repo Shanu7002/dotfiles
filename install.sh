@@ -52,6 +52,22 @@ run_privileged() {
     fi
 }
 
+normalize_repo_layout() {
+    for dir in core environments languages tests; do
+        if [[ -d "$DOTFILES_DIR/zsh/$dir" ]]; then
+            mkdir -p "$DOTFILES_DIR/zsh/zsh"
+            mv "$DOTFILES_DIR/zsh/$dir" "$DOTFILES_DIR/zsh/zsh/"
+        fi
+    done
+
+    for item in config config.d; do
+        if [[ -e "$DOTFILES_DIR/ssh/$item" ]]; then
+            mkdir -p "$DOTFILES_DIR/ssh/.ssh"
+            mv "$DOTFILES_DIR/ssh/$item" "$DOTFILES_DIR/ssh/.ssh/"
+        fi
+    done
+}
+
 install_dependencies() {
     local base_tools=(git stow zsh curl jq)
     local missing=()
@@ -86,30 +102,20 @@ install_dependencies() {
     fi
 }
 
-normalize_repo_layout() {
-    for dir in core environments languages tests; do
-        if [[ -d "$DOTFILES_DIR/zsh/$dir" ]]; then
-            mkdir -p "$DOTFILES_DIR/zsh/zsh"
-            mv "$DOTFILES_DIR/zsh/$dir" "$DOTFILES_DIR/zsh/zsh/"
-        fi
-    done
-
-    for item in config config.d; do
-        if [[ -e "$DOTFILES_DIR/ssh/$item" ]]; then
-            mkdir -p "$DOTFILES_DIR/ssh/.ssh"
-            mv "$DOTFILES_DIR/ssh/$item" "$DOTFILES_DIR/ssh/.ssh/"
-        fi
-    done
-}
-
 setup_zsh_framework() {
     [[ "$DRY_RUN" == true || "$DELETE" == true ]] && return
 
-    local zsh_path
+    local zsh_path current_login_shell
     zsh_path="$(command -v zsh)"
-    if [[ "${SHELL:-}" != "$zsh_path" ]]; then
-        info "Setting default shell to $zsh_path for $USER..."
-        run_privileged usermod -s "$zsh_path" "$USER" || warn "Could not change default shell automatically."
+    current_login_shell="$(getent passwd "$USER" | cut -d: -f7)"
+
+    if [[ "$current_login_shell" != "$zsh_path" ]]; then
+        info "Setting default login shell to $zsh_path for $USER..."
+        if run_privileged chsh -s "$zsh_path" "$USER"; then
+            info "Default login shell updated to $zsh_path."
+        else
+            warn "Could not update login shell automatically. Run: sudo chsh -s $zsh_path $USER"
+        fi
     fi
 
     if [[ ! -d "$TARGET_DIR/.oh-my-zsh" ]]; then
@@ -260,8 +266,8 @@ main() {
     info "Dotfiles: $DOTFILES_DIR"
     info "Target: $TARGET_DIR"
 
-    install_dependencies
     normalize_repo_layout
+    install_dependencies
 
     local failed=0
     for package in "${selected_packages[@]}"; do
