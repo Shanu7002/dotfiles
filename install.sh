@@ -126,6 +126,11 @@ setup_zsh_framework() {
         ["$zsh_custom/plugins/zsh-completions"]="https://github.com/zsh-users/zsh-completions.git"
     )
 
+    mkdir -p "$TARGET_DIR/zsh/local"
+    if [[ -n "${ZSH_PROFILE:-}" || ! -f "$TARGET_DIR/zsh/local/zshrc.zsh" ]]; then
+        echo "export ZSH_PROFILE=\"${ZSH_PROFILE:-workstation}\"" > "$TARGET_DIR/zsh/local/zshrc.zsh"
+    fi
+
     for dest in "${!repos[@]}"; do
         if [[ ! -d "$dest" ]]; then
             info "Cloning $(basename "$dest")..."
