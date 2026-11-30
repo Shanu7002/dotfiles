@@ -59,7 +59,7 @@ Install individual packages:
 Full command:
 
 ```bash
-git clone https://github.com/Shanu7002/dotfiles.git ~/dotfiles && cd ~/dotfiles && ZSH_PROFILE=homelab ./install.sh
+git clone git@github.com:Shanu7002/dotfiles.git ~/dotfiles && cd ~/dotfiles && ZSH_PROFILE=homelab ./install.sh
 ```
 
 ## Packages
